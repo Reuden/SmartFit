@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String       @id @default(cuid())
+  email       String       @unique
+  password    String
+  createdAt   DateTime     @default(now())
+  profile     Profile?
+  program     Program?
+  workouts    Workout[]
+  weightLogs  WeightLog[]
+  calorieLogs CalorieLog[]
+  exercises   Exercise[]
+}
+
+// Одна програма на користувача: розбита по днях тижня (1=Пн .. 7=Нд)
+model Program {
+  id    String      @id @default(cuid())
+  userId String     @unique
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  days   ProgramDay[]
+}
+
+model ProgramDay {
+  id        String   @id @default(cuid())
+  programId String
+  program   Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  dayOfWeek Int      // 1=Пн, 2=Вт, ..., 7=Нд
+  name      String
+  order     Int      @default(0)
+  exercises ProgramDayExercise[]
+}
+
+model ProgramDayExercise {
+  id          String    @id @default(cuid())
+  programDayId String
+  programDay   ProgramDay @relation(fields: [programDayId], references: [id], onDelete: Cascade)
+  exerciseId   String
+  exercise     Exercise  @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  order        Int       @default(0)
+  targetSets   Int       // напр. 3
+  targetReps   String    // напр. "8-10" або "12"
+}
+
+model Profile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  age              Int?
+  heightCm         Float?
+  weightKg         Float?
+  gender           String?  // "male" | "female"
+  goal             String?  // "lose" | "gain" | "maintain"
+  weeklyChangePct  Float?   // 0.25 | 0.5 | 0.75 — темп зміни ваги (% на тиждень)
+  activityLevel    String?  // sedentary | light | moderate | heavy | extreme
+  bodyFatPercent   Float?   // необов'язково
+  neckCm           Float?   // опційні заміри для WHR
+  waistCm          Float?
+  hipCm            Float?
+  targetWeightKg   Float?   // цільова вага
+  bmr              Float?
+  tdee             Float?
+  dailyCalorieGoal Int?
+  updatedAt        DateTime @updatedAt
+}
+
+model Exercise {
+  id               String   @id @default(cuid())
+  name             String
+  muscleGroup      String   // chest, back, shoulders, arms, legs, core, cardio
+  type             String   @default("strength") // strength | cardio
+  isCustom         Boolean  @default(false)
+  userId           String?  // null = global exercise
+  user             User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wgerId           Int?     @unique // id у wger API для посилань/варіацій
+  imageUrl         String?  // перше зображення (для картки)
+  imageUrls        String?  // JSON array URL усіх фото
+  equipment        String?
+  description      String?  // опис з translations (UK/EN)
+  muscles          String?  // JSON array назв основних м'язів
+  musclesSecondary String?  // JSON array назв додаткових м'язів
+  variationCount   Int?     // кількість варіацій (wger дає тільки число)
+  aliases          String?  // JSON array альтернативних назв
+  workoutExercises     WorkoutExercise[]
+  programDayExercises  ProgramDayExercise[]
+}
+
+model Workout {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String?
+  date        DateTime
+  startedAt   DateTime?
+  completedAt DateTime?
+  exercises   WorkoutExercise[]
+  createdAt   DateTime @default(now())
+}
+
+model WorkoutExercise {
+  id         String   @id @default(cuid())
+  workoutId  String
+  workout    Workout  @relation(fields: [workoutId], references: [id], onDelete: Cascade)
+  exerciseId String
+  exercise   Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  order      Int      @default(0)
+  sets       Set[]
+}
+
+model Set {
+  id                 String   @id @default(cuid())
+  workoutExerciseId   String
+  workoutExercise    WorkoutExercise @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)
+  weightKg           Float
+  reps               Int
+  createdAt          DateTime @default(now())
+}
+
+model WeightLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weightKg  Float
+  date      DateTime
+  createdAt DateTime @default(now())
+}
+
+model CalorieLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime // день (початок доби)
+  calories  Int      // спожито ккал за день
+  createdAt DateTime @default(now())
+  @@unique([userId, date])
+}
